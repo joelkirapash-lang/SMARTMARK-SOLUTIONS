@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Trash2, Save, KeyRound, FileText, Pencil, Eye, EyeOff, ArrowRight, MessageSquareQuote } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { useQuery, optimistic } from "../lib/query";
 import { useAuth } from "../context/AuthContext";
@@ -11,68 +12,98 @@ import ActivityFeed, { ACTIVITY_CATEGORIES } from "../components/ActivityFeed";
 /* ---------------- Teacher access ---------------- */
 export function Access() {
   const toast = useToast();
-  const [staff, setStaff] = useState(null);
-  const [grades, setGrades] = useState([]);
-  const [subjects, setSubjects] = useState([]);
-  const [streams, setStreams] = useState([]);
-  const [sel, setSel] = useState(null);
+  const [sp] = useSearchParams();
+  const teachers = useQuery("/accounts?role=TEACHER").data;
+  const educators = useQuery("/accounts?role=EDUCATOR").data;
+  const staff = teachers && educators ? [...teachers, ...educators] : null;
+  const grades = useQuery("/grades").data || [];
+  const subjects = useQuery("/subjects").data || [];
+  const [selId, setSelId] = useState(sp.get("staff") || "");
+  const sel = staff?.find((s) => s.id === selId) || null;
   const [list, setList] = useState([]);
-  const [d, setD] = useState({ grade_id: "", stream_id: "", subject_id: "" });
   const [dirty, setDirty] = useState(false);
+  const [d, setD] = useState({ grade_id: "", stream_id: "", subject_id: "" });
+  const [editing, setEditing] = useState(null);
+  const streams = useQuery(d.grade_id ? `/streams?grade_id=${d.grade_id}` : null).data || [];
+  const mapped = useQuery(d.grade_id ? `/grades/${d.grade_id}/subjects` : null).data;
+  const subjectOptions = mapped && mapped.length ? subjects.filter((s) => mapped.includes(s.id)) : subjects;
+  const [home, setHome] = useState({ grade_id: "", stream_id: "" });
+  const homeStreams = useQuery(home.grade_id ? `/streams?grade_id=${home.grade_id}` : null).data || [];
 
-  useEffect(() => {
-    Promise.all([api.get("/accounts?role=TEACHER"), api.get("/accounts?role=EDUCATOR")]).then(([a, b]) => setStaff([...a, ...b]));
-    api.get("/grades").then(setGrades); api.get("/subjects").then(setSubjects);
-  }, []);
-  useEffect(() => { d.grade_id ? api.get(`/streams?grade_id=${d.grade_id}`).then(setStreams) : setStreams([]); }, [d.grade_id]);
+  useEffect(() => { if (!selId) return; setDirty(false); setEditing(null); api.get(`/staff/${selId}/assignments`).then(setList); }, [selId]);
+  useEffect(() => { if (sel) setHome({ grade_id: sel.home_grade_id || "", stream_id: sel.home_stream_id || "" }); }, [sel?.id, sel?.home_grade_id, sel?.home_stream_id]);
 
-  const open = async (s) => { setSel(s); setDirty(false); setList(await api.get(`/staff/${s.id}/assignments`)); };
-  const add = () => {
+  const nameOf = (rows, id) => rows.find((x) => x.id === id)?.name;
+  const commit = () => {
     if (!d.grade_id || !d.subject_id) return;
-    const g = grades.find((x) => x.id === d.grade_id), sub = subjects.find((x) => x.id === d.subject_id), st = streams.find((x) => x.id === d.stream_id);
-    setList((l) => [...l, { ...d, stream_id: d.stream_id || null, grade_name: g?.name, subject_name: sub?.name, stream_name: st?.name, key: Math.random() }]);
-    setD({ grade_id: d.grade_id, stream_id: "", subject_id: "" }); setDirty(true);
+    const key = editing || `new-${Math.random()}`;
+    const row = { ...d, stream_id: d.stream_id || null, grade_name: nameOf(grades, d.grade_id), subject_name: nameOf(subjects, d.subject_id), stream_name: streams.find((x) => x.id === d.stream_id)?.name, key };
+    setList((l) => (editing ? l.map((x) => ((x.id || x.key) === editing ? row : x)) : [...l, row]));
+    setEditing(null); setD({ grade_id: d.grade_id, stream_id: "", subject_id: "" }); setDirty(true);
   };
+  const edit = (a) => { setEditing(a.id || a.key); setD({ grade_id: a.grade_id, stream_id: a.stream_id || "", subject_id: a.subject_id }); };
   const save = async () => {
-    try { setList(await api.put(`/staff/${sel.id}/assignments`, { assignments: list.map(({ grade_id, stream_id, subject_id }) => ({ grade_id, stream_id, subject_id })) })); setDirty(false); toast.success("Class access saved."); }
+    try {
+      setList(await api.put(`/staff/${sel.id}/assignments`, { assignments: list.map(({ grade_id, stream_id, subject_id }) => ({ grade_id, stream_id, subject_id })) }));
+      setDirty(false); toast.success("Subjects saved.");
+    } catch (e) { toast.error(e.message); }
+  };
+  const saveHome = async () => {
+    try { await api.put(`/accounts/${sel.id}`, { role: sel.role, home_grade_id: home.grade_id || "", home_stream_id: home.stream_id || "" }); toast.success("Class teacher saved."); }
     catch (e) { toast.error(e.message); }
   };
   if (!staff) return <Spinner />;
   return (
-    <Page title="Teacher access" subtitle="Choose exactly which grade, stream and subject each teacher or educator may enter marks for. They cannot change this themselves.">
+    <Page title="Teacher access" subtitle="Choose which subjects each teacher or educator teaches, and which class they are class teacher of. They cannot change this themselves.">
       <div className="grid lg:grid-cols-5 gap-6">
         <Card title="Teachers and educators" className="lg:col-span-2 self-start" pad={false}>
           {staff.length === 0 ? <Empty icon={KeyRound} title="No staff accounts yet" hint="Create teacher or educator accounts first." /> : (
             <ul className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto sms-scroll">
               {staff.map((s) => (
-                <li key={s.id}><button onClick={() => open(s)} className={cn("w-full text-left px-5 py-3 flex items-center gap-3 hover:bg-brand-50", sel?.id === s.id && "bg-brand-50")}>
-                  <Avatar name={s.full_name} /><span className="min-w-0"><span className="block font-semibold truncate">{s.full_name}</span><span className="block text-xs text-slate-500">{ROLE_LABEL[s.role]}</span></span></button></li>
+                <li key={s.id}><button onClick={() => setSelId(s.id)} className={cn("w-full text-left px-5 py-3 flex items-center gap-3 hover:bg-brand-50", sel?.id === s.id && "bg-brand-50")}>
+                  <Avatar name={s.full_name} /><span className="min-w-0"><span className="block font-semibold truncate">{s.full_name}</span>
+                    <span className="block text-xs text-slate-500">{ROLE_LABEL[s.role]}{s.home_grade_name ? ` · Class teacher of ${s.home_grade_name} ${s.home_stream_name || ""}` : " · Subject teacher"}</span></span></button></li>
               ))}
             </ul>
           )}
         </Card>
-        <div className="lg:col-span-3">
-          {!sel ? <Card><Empty icon={KeyRound} title="Pick someone from the list" hint="Then add the classes and subjects they teach." /></Card> : (
-            <Card title={`Classes for ${sel.full_name}`} action={dirty && <Badge tone="amber">Unsaved changes</Badge>}>
-              <div className="grid sm:grid-cols-3 gap-3">
-                <Select label="Grade" value={d.grade_id} onChange={(e) => setD({ grade_id: e.target.value, stream_id: "", subject_id: d.subject_id })}><option value="">Choose</option>{grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select>
-                <Select label="Stream" value={d.stream_id} onChange={(e) => setD({ ...d, stream_id: e.target.value })} disabled={!d.grade_id}><option value="">All streams</option>{streams.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-                <Select label="Subject" value={d.subject_id} onChange={(e) => setD({ ...d, subject_id: e.target.value })}><option value="">Choose</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-              </div>
-              <Btn variant="soft" icon={Plus} className="mt-3" onClick={add} disabled={!d.grade_id || !d.subject_id}>Add to list</Btn>
-              <div className="mt-5">
-                {list.length === 0 ? <p className="text-sm text-slate-600 rounded-xl bg-slate-50 px-4 py-6 text-center">No access yet. This person cannot enter marks anywhere.</p> : (
-                  <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
-                    {list.map((a) => (
-                      <li key={a.id || a.key} className="px-4 py-2.5 flex items-center justify-between text-sm">
-                        <span><b>{a.subject_name}</b> · {a.grade_name} {a.stream_name || <span className="text-slate-500">(all streams)</span>}</span>
-                        <button className="text-slate-400 hover:text-rose-600 p-1" aria-label="Remove" onClick={() => { setList(list.filter((x) => x !== a)); setDirty(true); }}><Trash2 size={16} /></button></li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <Btn icon={Save} className="mt-4" onClick={save} disabled={!dirty}>Save access</Btn>
-            </Card>
+        <div className="lg:col-span-3 space-y-6">
+          {!sel ? <Card><Empty icon={KeyRound} title="Pick someone from the list" hint="Then choose their subjects and, if they have one, their class." /></Card> : (
+            <>
+              <Card title={`Class teacher: ${sel.full_name}`}>
+                <p className="text-sm text-slate-600 mb-3">A class teacher can enter marks for every subject of their class and sees all of its results, because they make sure everything is recorded. Leave this empty for a subject teacher, who only sees what they teach.</p>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <Select label="Class teacher of grade" value={home.grade_id} onChange={(e) => setHome({ grade_id: e.target.value, stream_id: "" })}><option value="">Not a class teacher</option>{grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select>
+                  <Select label="Class (stream)" value={home.stream_id} onChange={(e) => setHome({ ...home, stream_id: e.target.value })} disabled={!home.grade_id}><option value="">All classes in the grade</option>{homeStreams.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+                </div>
+                <Btn className="mt-3" icon={Save} onClick={saveHome}>Save class teacher</Btn>
+              </Card>
+              <Card title={`Subjects ${sel.full_name} teaches`} action={dirty && <Badge tone="amber">Unsaved changes</Badge>}>
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <Select label="Grade" value={d.grade_id} onChange={(e) => setD({ grade_id: e.target.value, stream_id: "", subject_id: "" })}><option value="">Choose</option>{grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select>
+                  <Select label="Class (stream)" value={d.stream_id} onChange={(e) => setD({ ...d, stream_id: e.target.value })} disabled={!d.grade_id}><option value="">All classes</option>{streams.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+                  <Select label="Subject" value={d.subject_id} onChange={(e) => setD({ ...d, subject_id: e.target.value })} disabled={!d.grade_id}><option value="">Choose</option>{subjectOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <Btn variant="soft" icon={editing ? Pencil : Plus} onClick={commit} disabled={!d.grade_id || !d.subject_id}>{editing ? "Update row" : "Add to list"}</Btn>
+                  {editing && <Btn variant="ghost" onClick={() => { setEditing(null); setD({ grade_id: "", stream_id: "", subject_id: "" }); }}>Cancel</Btn>}
+                </div>
+                <div className="mt-5">
+                  {list.length === 0 ? <p className="text-sm text-slate-600 rounded-xl bg-slate-50 px-4 py-6 text-center">No subjects yet. {sel.home_grade_name ? "They can still enter marks for their own class." : "This person cannot enter marks anywhere."}</p> : (
+                    <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
+                      {list.map((a) => (
+                        <li key={a.id || a.key} className="px-4 py-2.5 flex items-center justify-between gap-2 text-sm">
+                          <span><b>{a.subject_name}</b> · {a.grade_name} {a.stream_name || <span className="text-slate-500">(all classes)</span>}</span>
+                          <span className="flex items-center gap-1 shrink-0">
+                            <Btn size="sm" variant="outline" icon={Pencil} onClick={() => edit(a)} aria-label={`Edit ${a.subject_name} in ${a.grade_name}`}>Edit</Btn>
+                            <button className="text-slate-400 hover:text-rose-600 p-1.5" aria-label="Remove" onClick={() => { setList(list.filter((x) => x !== a)); setDirty(true); }}><Trash2 size={16} /></button></span></li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <Btn icon={Save} className="mt-4" onClick={save} disabled={!dirty}>Save subjects</Btn>
+              </Card>
+            </>
           )}
         </div>
       </div>
@@ -188,6 +219,7 @@ export function Remarks() {
   const { data: rows } = useQuery("/remarks");
   const subjects = useQuery("/subjects").data || [];
   const [f, setF] = useState({ text: "", subject_id: "", band_code: "" });
+  const [ed, setEd] = useState(null);
   const add = async (e) => {
     e.preventDefault();
     const draft = { ...f };
@@ -199,6 +231,13 @@ export function Remarks() {
   };
   const del = async (r) => {
     try { await optimistic(() => api.del(`/remarks/${r.id}`), [["/remarks", (list) => list.filter((x) => x.id !== r.id)]]); } catch (x) { toast.error(x.message); }
+  };
+  const saveEdit = async () => {
+    const r = ed;
+    try {
+      await optimistic(() => api.put(`/remarks/${r.id}`, { text: r.text, subject_id: r.subject_id || null }), [["/remarks", (list) => list.map((x) => (x.id === r.id ? { ...x, text: r.text, subject_id: r.subject_id || null } : x))]]);
+      setEd(null); toast.success("Remark saved.");
+    } catch (x) { toast.error(x.message); }
   };
   const name = (id) => subjects.find((s) => s.id === id)?.name || "Any subject";
   return (
@@ -215,10 +254,20 @@ export function Remarks() {
           {!rows ? <Spinner /> : rows.length === 0 ? <Empty icon={MessageSquareQuote} title="No remarks yet" hint="Add common comments and teachers will see them as suggestions." /> : (
             <ul className="divide-y divide-slate-100">{rows.map((r) => (
               <li key={r.id} className="px-5 py-3 flex items-start justify-between gap-3"><div><p>{r.text}</p><Badge tone="brand" className="mt-1">{name(r.subject_id)}</Badge></div>
-                <button className="text-slate-400 hover:text-rose-600 p-1" aria-label="Delete remark" onClick={() => del(r)}><Trash2 size={16} /></button></li>))}</ul>
+                <span className="flex items-center gap-1 shrink-0">
+                  <Btn size="sm" variant="outline" icon={Pencil} onClick={() => setEd({ ...r })} aria-label="Edit remark">Edit</Btn>
+                  <button className="text-slate-400 hover:text-rose-600 p-1.5" aria-label="Delete remark" onClick={() => del(r)}><Trash2 size={16} /></button></span></li>))}</ul>
           )}
         </Card>
       </div>
+      {ed && (
+        <Modal title="Edit remark" onClose={() => setEd(null)} footer={<><Btn variant="ghost" onClick={() => setEd(null)}>Cancel</Btn><Btn onClick={saveEdit}>Save changes</Btn></>}>
+          <div className="space-y-3">
+            <Textarea label="Remark" value={ed.text} onChange={(e) => setEd({ ...ed, text: e.target.value })} maxLength={300} />
+            <Select label="Subject" value={ed.subject_id || ""} onChange={(e) => setEd({ ...ed, subject_id: e.target.value })}><option value="">Any subject</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+          </div>
+        </Modal>
+      )}
     </Page>
   );
 }

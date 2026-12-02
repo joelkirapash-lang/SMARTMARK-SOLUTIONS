@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate, Link } from "react-router-do
 import {
   LayoutDashboard, Users, Layers, KeyRound, FileText, PenLine, ListOrdered, ScrollText, TrendingUp, ArrowRightLeft,
   MessageSquareQuote, Activity, Settings, Building2, Eye, LogOut, Menu, X, Bell, Search, Clock, GraduationCap,
-  AlertTriangle, ShieldAlert, Upload,
+  AlertTriangle, ShieldAlert, Upload, Scale,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
@@ -15,13 +15,13 @@ import { ModeToggle } from "../context/Mode";
 const ADMIN_NAV = [
   ["/app", "Dashboard", LayoutDashboard, true], ["/app/accounts", "Accounts", Users], ["/app/academics", "Academics", Layers],
   ["/app/access", "Teacher access", KeyRound], ["/app/exams", "Exams", FileText], ["/app/marks", "Marks entry", PenLine], ["/app/import", "Import marks", Upload],
-  ["/app/marklist", "Marklists", ListOrdered], ["/app/report-cards", "Report cards", ScrollText], ["/app/trends", "Performance trends", TrendingUp],
+  ["/app/marklist", "Marklists", ListOrdered], ["/app/report-cards", "Report cards", ScrollText], ["/app/trends", "Performance trends", TrendingUp], ["/app/compare", "Compare classes", Scale],
   ["/app/promote", "Promote learners", ArrowRightLeft], ["/app/remarks", "Remarks bank", MessageSquareQuote],
   ["/app/activity", "Activity", Activity], ["/app/settings", "School settings", Settings],
 ];
 const STAFF_NAV = [
   ["/app", "Dashboard", LayoutDashboard, true], ["/app/marks", "Marks entry", PenLine], ["/app/import", "Import marks", Upload], ["/app/marklist", "Marklists", ListOrdered],
-  ["/app/trends", "Performance trends", TrendingUp], ["/app/report-cards", "Report cards", ScrollText],
+  ["/app/trends", "Performance trends", TrendingUp], ["/app/compare", "Compare classes", Scale], ["/app/report-cards", "Report cards", ScrollText],
   ["/app/students", "Learners", GraduationCap], ["/app/activity", "My activity", Activity],
 ];
 const STUDENT_NAV = [["/app", "My progress", LayoutDashboard, true], ["/app/report-cards", "My report cards", ScrollText]];

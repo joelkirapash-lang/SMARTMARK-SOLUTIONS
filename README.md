@@ -53,6 +53,25 @@ until you confirm. Learners are matched by admission number (or by exact name if
 Blank cells are left alone, bad cells are reported, and teachers can only import subjects they are assigned to.
 The marklist then ranks everyone from first to last, and the class report cards are one click away.
 
+### Classes, subjects and short names
+
+Every grade has at least one class. New grades start with a class called **Main**, and the standard CBC setup creates one for each
+grade. Grades that already have a class are never touched. Learners added to a grade with a single class join it automatically.
+
+**Subjects per grade** follow the Kenya CBC lists (Playgroup to PP2, Grades 1 to 3, Grades 4 to 6, Grades 7 to 9). Academics > Subjects >
+*Set up CBC subjects for every grade* adds only what is missing: existing subjects are reused, never renamed or removed.
+Each subject has a **full name** (printed on report cards) and a **short name** (the marklist column header, for example ENG, MAT, INT-SCI).
+Short names are suggested for common subjects and can be edited.
+
+Everything listed can be edited: grades, classes, subjects, performance levels, remarks, learners, teachers, and a teacher's subject rows.
+
+### Class teachers and subject teachers
+
+- A **subject teacher** (assigned subjects, no class) enters marks only for those subjects in those classes.
+- A **class teacher** (Teacher access > Class teacher, or the account's "Class teacher of grade") may also enter marks for every
+  subject of their own class, because they make sure everything is recorded.
+- Both can view every other class read-only, and use **Compare classes** to see one subject across classes side by side.
+
 ### Report cards and marklists
 
 Both print in a fixed paper layout (gold frame, crest, navy table headers). Report cards show the level and its full name,
@@ -108,10 +127,10 @@ Printed report cards and marklists are always in light colours.
 ## Tests
 
 ```bash
-# backend: 24 tests (tenant isolation, roles, limits, suspension, view-as, marks import, time handling...)
+# backend: 29 tests (tenant isolation, roles, limits, suspension, view-as, marks import, time handling...)
 cd backend && source venv/bin/activate && python -m pytest -q
 
-# frontend: 52 full-stack tests that render every screen for every role against a live backend
+# frontend: 57 full-stack tests that render every screen for every role against a live backend
 cd backend
 export DATABASE_URL=sqlite:////tmp/e2e.db RATELIMIT_ENABLED=0 PORT=5055
 rm -f /tmp/e2e.db && flask db upgrade

@@ -9,6 +9,7 @@ from app.extensions import db
 from app.models import (Mark, Exam, Subject, User, Grade, Stream, GradeSubject, TeacherAssignment,
                         SCHOOL_ADMIN, TEACHER, EDUCATOR, STUDENT)
 from app.routes.marks import staff_scope
+from app.utils.access import assignments_for
 from app.utils.audit import log_action
 from app.utils.auth import require, scoped
 
@@ -76,8 +77,7 @@ def _context(src, need_exam):
         stream = scoped(Stream).filter_by(id=src["stream_id"], grade_id=grade.id).first()
         if stream is None:
             return None, (jsonify(error="That stream does not belong to the selected grade."), 400)
-    if g.role != ADMIN and not TeacherAssignment.query.filter_by(
-            school_id=g.school_id, teacher_id=g.current_user.id, grade_id=grade.id).first():
+    if g.role != ADMIN and not any(a.grade_id == grade.id for a in assignments_for(g.current_user)):
         return None, (jsonify(error="You are not assigned to any subject in this grade."), 403)
     return (exam, grade, stream), None
 
@@ -243,7 +243,7 @@ def import_template():
         subs = scoped(Subject).filter(Subject.id.in_(mapped)).all() if mapped else scoped(Subject).all()
         allowed_streams = True
     else:
-        rows = TeacherAssignment.query.filter_by(school_id=g.school_id, teacher_id=g.current_user.id, grade_id=grade.id).all()
+        rows = [a for a in assignments_for(g.current_user) if a.grade_id == grade.id]
         subs = scoped(Subject).filter(Subject.id.in_({r.subject_id for r in rows})).all()
         allowed_streams = True if any(r.stream_id is None for r in rows) else {r.stream_id for r in rows}
     q = scoped(User).filter_by(role=STUDENT, grade_id=grade.id, is_archived=False)

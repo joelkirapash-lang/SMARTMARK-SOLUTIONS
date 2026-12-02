@@ -247,6 +247,72 @@ describe("layout, uploads, admins and live updates", () => {
   });
 });
 
+describe("classes, subjects, edit buttons and comparison", () => {
+  it("academics has an Edit button on every grade and subject, and suggests short names", async () => {
+    mount("/app/academics", W.admin); await heading(/^Academics$/);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Grade 5" }, { timeout: 15000 }));
+    const dlg = await screen.findByRole("dialog");
+    fireEvent.change(within(dlg).getByLabelText("Grade name"), { target: { value: "Grade Five" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: /Save changes/ }));
+    expect(await screen.findByText("Grade Five", {}, { timeout: 15000 })).toBeTruthy();
+    await call("PUT", `/grades/${W.g5.id}`, { name: "Grade 5" }, W.admin);
+    expect(await screen.findByRole("button", { name: /Create a Main class for grades without one/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Subjects/ }));
+    fireEvent.change(await screen.findByLabelText(/^Full name/), { target: { value: "Integrated Science" } });
+    expect(screen.getByLabelText(/^Short name/).value).toBe("INT-SCI");              // suggested, still editable
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Mathematics" }));
+    const d2 = await screen.findByRole("dialog");
+    fireEvent.change(within(d2).getByLabelText(/^Short name/), { target: { value: "maths" } });
+    fireEvent.click(within(d2).getByRole("button", { name: /Save changes/ }));
+    expect((await screen.findAllByText("MATHS", {}, { timeout: 15000 })).length).toBeGreaterThan(0);
+    await call("PUT", `/subjects/${W.math.id}`, { short_name: "MATH" }, W.admin);
+  });
+
+  it("every learner and teacher row has a visible Edit button, and teachers link to their classes", async () => {
+    mount("/app/accounts", W.admin);
+    await screen.findByText("Amina Hassan", {}, { timeout: 15000 });
+    expect(screen.getAllByRole("button", { name: /^Edit$/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: /^Teachers$/ }));
+    await screen.findByText("Tom Ouma");
+    expect(screen.getAllByRole("button", { name: /^Edit$/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /Classes/ }).length).toBeGreaterThan(0);
+  });
+
+  it("teacher access lets you edit a subject row and set the class teacher", async () => {
+    mount(`/app/access?staff=${W.teacherId}`, W.admin); await heading(/Teacher access/);
+    expect(await screen.findByText(/Class teacher: Tom Ouma/, {}, { timeout: 15000 })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Edit Mathematics in Grade 4/ }));
+    expect(await screen.findByRole("button", { name: /Update row/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Save class teacher/ })).toBeTruthy();
+  });
+
+  it("a class teacher sees every subject of their class, labelled, and the dashboard says so", async () => {
+    const c = await call("POST", "/accounts", { role: "TEACHER", first_name: "Clara", second_name: "Tee", must_change_password: false,
+      home_grade_id: W.g4.id, home_stream_id: W.stream.id }, W.admin);
+    const tok = await login(c.credentials.email, c.credentials.password);
+    mount("/app", tok);
+    expect(await screen.findByText(/Class teacher of Grade 4 A/, {}, { timeout: 15000 })).toBeTruthy();
+    mount("/app/marks", tok);
+    const sel = await screen.findByLabelText(/Your class and subject/, {}, { timeout: 15000 });
+    expect(await within(sel).findByText(/English · Grade 4 A · class teacher/)).toBeTruthy();
+    expect(within(sel).getByText(/Mathematics · Grade 4 A · class teacher/)).toBeTruthy();
+  });
+
+  it("admin and teacher can compare a subject across classes, read-only", async () => {
+    const pick = async () => {
+      const sels = await screen.findAllByRole("combobox");
+      await within(sels[0]).findByText("Midterm"); await within(sels[1]).findByText("Mathematics");
+      fireEvent.change(sels[0], { target: { value: W.e2.id } }); fireEvent.change(sels[1], { target: { value: W.math.id } });
+    };
+    mount("/app/compare", W.admin); await heading(/Compare classes/); await pick();
+    expect(await screen.findByText(/Class by class/, {}, { timeout: 15000 })).toBeTruthy();
+    expect((await screen.findAllByText(/Grade 4 A/)).length).toBeGreaterThan(0);
+    mount("/app/compare", W.teacher); await heading(/Compare classes/); await pick();
+    expect(await screen.findByText("Your class", {}, { timeout: 15000 })).toBeTruthy();
+    expect(screen.getByText(/Read-only view/)).toBeTruthy();
+  });
+});
+
 describe("speed and admin positions", () => {
   it("each school card has its own Add admin button, with positions like Computer patron", async () => {
     mount("/app/schools", W.super);

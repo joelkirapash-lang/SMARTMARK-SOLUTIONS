@@ -124,7 +124,7 @@ class Subject(db.Model, Stamp):
     code = db.Column(db.String(20), nullable=False)
 
     def to_dict(self):
-        return {"id": self.id, "name": self.name, "code": self.code}
+        return {"id": self.id, "name": self.name, "code": self.code, "short_name": self.code}
 
 
 class GradeSubject(db.Model, Stamp):

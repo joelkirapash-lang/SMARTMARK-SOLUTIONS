@@ -2,11 +2,12 @@ from collections import defaultdict
 
 from flask import Blueprint, g, jsonify, request
 
-from app.models import (Mark, Exam, Subject, Grade, Stream, User, TeacherAssignment, SCHOOL_ADMIN, TEACHER,
+from app.models import (Mark, Exam, Subject, Grade, Stream, User, TeacherAssignment, PerformanceBand, SCHOOL_ADMIN, TEACHER,
                         EDUCATOR, STUDENT)
 from app.routes.exams import exam_sort_key
+from app.utils.access import assignments_for
 from app.utils.auth import require, scoped
-from app.utils.helpers import avg
+from app.utils.helpers import avg, band_for
 
 bp = Blueprint("analytics", __name__, url_prefix="/api")
 STAFF_VIEW = (SCHOOL_ADMIN, TEACHER, EDUCATOR)
@@ -29,7 +30,7 @@ def _marks(mine):
             q = q.filter(getattr(Mark, key) == request.args[key])
     marks = q.all()
     if mine and g.role != SCHOOL_ADMIN:
-        ass = TeacherAssignment.query.filter_by(school_id=g.school_id, teacher_id=g.current_user.id).all()
+        ass = assignments_for(g.current_user)
         marks = [m for m in marks if any(a.grade_id == m.grade_id and a.subject_id == m.subject_id
                                          and (a.stream_id is None or a.stream_id == m.stream_id) for a in ass)]
     return marks
@@ -121,3 +122,44 @@ def my_progress():
                                   "class_pct": avg(class_by_subject.get(m.subject_id, []))}
                                  for m in sorted(mine, key=lambda x: subjects.get(x.subject_id, ""))]})
     return jsonify(exams=out)
+
+
+@bp.get("/analytics/compare")
+@require(*STAFF_VIEW)
+def compare():
+    """One subject across every class, side by side. Read-only; marks are never changed here."""
+    exam = scoped(Exam).filter_by(id=request.args.get("exam_id")).first()
+    subject = scoped(Subject).filter_by(id=request.args.get("subject_id")).first()
+    if exam is None or subject is None:
+        return jsonify(error="Choose an exam and a subject."), 400
+    q = scoped(Mark).filter(Mark.exam_id == exam.id, Mark.subject_id == subject.id, Mark.score.isnot(None))
+    if request.args.get("grade_id"):
+        q = q.filter(Mark.grade_id == request.args["grade_id"])
+    groups = defaultdict(list)
+    for m in q.all():
+        groups[(m.grade_id, m.stream_id)].append(m)
+    grades = {x.id: x for x in scoped(Grade).all()}
+    streams = {x.id: x.name for x in scoped(Stream).all()}
+    bands = scoped(PerformanceBand).order_by(PerformanceBand.min_score).all()
+    mine = assignments_for(g.current_user) if g.role != SCHOOL_ADMIN else []
+    staff = {u.id: u.full_name() for u in User.query.filter(User.school_id == g.school_id, User.role.in_([TEACHER, EDUCATOR]))}
+    taught = TeacherAssignment.query.filter_by(school_id=g.school_id, subject_id=subject.id).all()
+    rows = []
+    for (gid, sid), ms in groups.items():
+        scores = [m.score for m in ms]
+        names = sorted({staff[a.teacher_id] for a in taught if a.teacher_id in staff and a.grade_id == gid
+                        and (a.stream_id is None or a.stream_id == sid)})
+        mean = avg([m.pct for m in ms])
+        band = band_for(bands, mean)
+        gr = grades.get(gid)
+        rows.append({"grade_id": gid, "grade": gr.name if gr else None, "grade_order": gr.order_index if gr else 0,
+                     "stream_id": sid, "stream": streams.get(sid), "learners": len(ms), "total": round(sum(scores), 1),
+                     "mean_score": round(sum(scores) / len(scores), 1), "mean_pct": mean, "highest": max(scores),
+                     "lowest": min(scores), "band": band.code if band else None, "teachers": names,
+                     "mine": any(a.grade_id == gid and a.subject_id == subject.id and (a.stream_id is None or a.stream_id == sid) for a in mine)})
+    rows.sort(key=lambda r: (r["grade_order"], r["stream"] or ""))
+    pcts = [m.pct for ms in groups.values() for m in ms]
+    overall = avg(pcts)
+    ob = band_for(bands, overall)
+    return jsonify(exam=exam.to_dict(), subject=subject.to_dict(), rows=rows,
+                   overall={"learners": len(pcts), "mean_pct": overall, "band": ob.code if ob else None})

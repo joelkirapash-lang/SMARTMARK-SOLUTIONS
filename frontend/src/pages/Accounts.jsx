@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { UserPlus, Upload, Pencil, KeyRound, Ban, CheckCircle2, Search, Download, Users } from "lucide-react";
 import { api, qs, patchCache } from "../lib/api";
 import { useQuery, optimistic } from "../lib/query";
@@ -52,9 +52,9 @@ function AccountForm({ role, initial, grades, onClose, onSaved }) {
             : <Input label="Employee or TSC number" value={f.employee_id || ""} onChange={set("employee_id")} />}
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
-          <Select label={role === "STUDENT" ? "Grade" : "Home grade (optional)"} required={role === "STUDENT"} value={f[gradeKey]} onChange={(e) => setF((s) => ({ ...s, [gradeKey]: e.target.value, [streamKey]: "" }))}>
+          <Select label={role === "STUDENT" ? "Grade" : "Class teacher of grade (optional)"} required={role === "STUDENT"} value={f[gradeKey]} onChange={(e) => setF((s) => ({ ...s, [gradeKey]: e.target.value, [streamKey]: "" }))}>
             <option value="">{role === "STUDENT" ? "Choose a grade" : "None"}</option>{grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select>
-          <Select label={role === "STUDENT" ? "Stream" : "Home stream (optional)"} value={f[streamKey]} onChange={set(streamKey)} disabled={!streams.length}>
+          <Select label={role === "STUDENT" ? "Stream" : "Class teacher of stream (optional)"} value={f[streamKey]} onChange={set(streamKey)} disabled={!streams.length}>
             <option value="">{streams.length ? "No stream" : "Choose a grade first"}</option>{streams.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
         </div>
         {role === "STUDENT" && (
@@ -210,7 +210,8 @@ export default function Accounts() {
                 <div className="flex items-center gap-2 flex-wrap sm:justify-end">
                   <Badge tone={r.status === "ACTIVE" ? "green" : "red"}>{r.status === "ACTIVE" ? "Active" : "Disabled"}</Badge>
                   <span className="text-xs text-slate-500 hidden md:inline w-36">{r.last_login_at ? `Seen ${fmtDateTime(r.last_login_at)}` : r.must_change_password ? "Not signed in yet" : "Never signed in"}</span>
-                  <Btn size="sm" variant="ghost" icon={Pencil} onClick={() => setForm(r)} aria-label="Edit"><span className="sr-only">Edit</span></Btn>
+                  <Btn size="sm" variant="outline" icon={Pencil} onClick={() => setForm(r)}>Edit</Btn>
+                  {role !== "STUDENT" && <Link to={`/app/access?staff=${r.id}`}><Btn size="sm" variant="soft" icon={KeyRound}>Classes</Btn></Link>}
                   <Btn size="sm" variant="ghost" icon={KeyRound} onClick={() => reset(r)} aria-label="Reset password"><span className="sr-only">Reset password</span></Btn>
                   <Btn size="sm" variant="ghost" icon={r.status === "ACTIVE" ? Ban : CheckCircle2} onClick={() => toggle(r)} aria-label={r.status === "ACTIVE" ? "Disable" : "Enable"}><span className="sr-only">Toggle</span></Btn>
                 </div>

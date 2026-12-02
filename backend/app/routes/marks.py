@@ -6,6 +6,7 @@ from openpyxl import Workbook
 from app.extensions import db
 from app.models import (Mark, Exam, Subject, User, Grade, Stream, PerformanceBand, TeacherAssignment,
                         SCHOOL_ADMIN, TEACHER, EDUCATOR, STUDENT, STAFF_ROLES)
+from app.utils.access import assignments_for, scope_for
 from app.utils.audit import log_action
 from app.utils.auth import require, scoped
 from app.utils.helpers import body, band_for, avg, class_maps, class_teacher_name
@@ -17,13 +18,7 @@ STAFF_VIEW = (SCHOOL_ADMIN, TEACHER, EDUCATOR)
 
 def staff_scope(user, grade_id, subject_id):
     """None -> not allowed. True -> every stream. set -> only these stream ids."""
-    rows = TeacherAssignment.query.filter_by(school_id=user.school_id, teacher_id=user.id,
-                                             grade_id=grade_id, subject_id=subject_id).all()
-    if not rows:
-        return None
-    if any(r.stream_id is None for r in rows):
-        return True
-    return {r.stream_id for r in rows}
+    return scope_for(assignments_for(user), grade_id, subject_id)
 
 
 def _context():
@@ -214,7 +209,7 @@ def marklist_export():
     ws = wb.active
     ws.title = "Marklist"
     ws.append([f"{grade.name}{(' ' + stream.name) if stream else ''} - {exam.name}"])
-    ws.append(["Position", "Adm No", "Name", "Stream"] + [s["name"] for s in data["subjects"]] + ["Total", "Average %", "Level"])
+    ws.append(["Position", "Adm No", "Name", "Stream"] + [s["code"] for s in data["subjects"]] + ["Total", "Average %", "Level"])
     for r in data["rows"]:
         ws.append([r["position"], r["admission_number"], r["student_name"], r["stream_name"]]
                   + [r["scores"].get(s["id"]) for s in data["subjects"]] + [r["total"], r["average"], r["band"]])

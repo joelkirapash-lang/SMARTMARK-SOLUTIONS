@@ -13,7 +13,7 @@ const loaders = {
   super: () => import("./pages/Super"), dash: () => import("./pages/Dashboards"), accounts: () => import("./pages/Accounts"),
   academics: () => import("./pages/Academics"), admin: () => import("./pages/AdminPages"), settings: () => import("./pages/Settings"),
   marks: () => import("./pages/MarksEntry"), import: () => import("./pages/MarksImport"), marklist: () => import("./pages/Marklist"),
-  trends: () => import("./pages/Trends"), cards: () => import("./pages/ReportCards"), students: () => import("./pages/Students"),
+  trends: () => import("./pages/Trends"), compare: () => import("./pages/Compare"), cards: () => import("./pages/ReportCards"), students: () => import("./pages/Students"),
   public: () => import("./pages/PublicReportCard"),
 };
 const named = (key, name) => lazy(() => loaders[key]().then((m) => ({ default: m[name] })));
@@ -23,7 +23,7 @@ const SuperDashboard = named("super", "SuperDashboard"), Schools = named("super"
 const AdminDashboard = named("dash", "AdminDashboard"), StaffDashboard = named("dash", "StaffDashboard"), StudentHome = named("dash", "StudentHome");
 const Access = named("admin", "Access"), Exams = named("admin", "Exams"), Promote = named("admin", "Promote"), Remarks = named("admin", "Remarks"), Activity = named("admin", "Activity");
 const Accounts = whole("accounts"), Academics = whole("academics"), Settings = whole("settings"), MarksEntry = whole("marks"), MarksImport = whole("import"),
-  Marklist = whole("marklist"), Trends = whole("trends"), ReportCards = whole("cards"), Students = whole("students"), PublicReportCard = whole("public");
+  Marklist = whole("marklist"), Trends = whole("trends"), Compare = whole("compare"), ReportCards = whole("cards"), Students = whole("students"), PublicReportCard = whole("public");
 
 const PREFETCH = {
   SCHOOL_ADMIN: ["/dashboard/summary", "/exams", "/grades", "/subjects", "/accounts/usage", "/accounts?role=STUDENT", "/accounts?role=TEACHER", "/school", "/performance-bands", "/activity"],
@@ -90,6 +90,7 @@ export default function App() {
           <Route path="import" element={<Only roles={[...ADMIN, ...STAFF]}><MarksImport /></Only>} />
           <Route path="marklist" element={<Only roles={[...ADMIN, ...STAFF]}><Marklist /></Only>} />
           <Route path="trends" element={<Only roles={[...ADMIN, ...STAFF]}><Trends /></Only>} />
+          <Route path="compare" element={<Only roles={[...ADMIN, ...STAFF]}><Compare /></Only>} />
           <Route path="students" element={<Only roles={STAFF}><Students /></Only>} />
           <Route path="report-cards" element={<Only roles={[...ADMIN, ...STAFF, "STUDENT"]}><ReportCards /></Only>} />
           <Route path="activity" element={<Activity />} />

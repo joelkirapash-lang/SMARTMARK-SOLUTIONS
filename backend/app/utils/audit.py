@@ -17,7 +17,8 @@ LABELS = {
     "CBC_SETUP": "Loaded CBC starter data", "ASSIGNMENTS_UPDATED": "Updated class access",
     "STUDENTS_PROMOTED": "Promoted students", "REPORT_LINK_CREATED": "Created a parent link",
     "REMARK_CREATED": "Added a remark", "REMARK_DELETED": "Removed a remark",
-    "IMPERSONATION_STARTED": "Viewed an account", "GRADE_SUBJECTS_UPDATED": "Updated subjects for a grade",
+    "IMPERSONATION_STARTED": "Viewed an account", "GRADE_UPDATED": "Edited a grade", "STREAM_UPDATED": "Edited a stream",
+    "SUBJECT_UPDATED": "Edited a subject", "BAND_UPDATED": "Edited a performance level", "REMARK_UPDATED": "Edited a remark", "GRADE_SUBJECTS_UPDATED": "Updated subjects for a grade",
 }
 CATEGORY = {
     "LOGIN": "security", "PASSWORD": "security", "ACCOUNT": "accounts", "ACCOUNTS": "accounts",

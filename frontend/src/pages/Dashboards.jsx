@@ -145,7 +145,7 @@ export function StaffDashboard() {
   const improved = [...ov].filter((r) => r.status === "improved").sort((a, b) => b.change - a.change).slice(0, 4);
   return (
     <div className="space-y-6">
-      <Hero sub={`${ROLE_LABEL[user.role]} · ${d.assignments} class${d.assignments === 1 ? "" : "es"} assigned to you`}>
+      <Hero sub={`${ROLE_LABEL[user.role]} · ${d.assignments} subject${d.assignments === 1 ? "" : "s"} you can enter marks for${d.class_teacher_of ? ` · Class teacher of ${d.class_teacher_of}` : ""}`}>
         <Link to="/app/marks"><Btn variant="accent" icon={PenLine}>Enter marks</Btn></Link>
         <Link to="/app/trends"><Btn variant="outline" className="!bg-white/15 !text-white !ring-white/30 hover:!bg-white/25" icon={TrendingUp}>See trends</Btn></Link>
       </Hero>

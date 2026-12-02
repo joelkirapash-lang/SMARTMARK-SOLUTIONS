@@ -80,6 +80,9 @@ def _apply_fields(u, school, d):
                                            d.get("stream_id") or d.get("stream"))
             if grade is None:
                 raise ValueError("Grade is required.")
+            if stream is None:  # a grade with a single class: learners go straight into it
+                only = Stream.query.filter_by(school_id=school.id, grade_id=grade.id).all()
+                stream = only[0] if len(only) == 1 else None
             u.grade_id, u.stream_id = grade.id, (stream.id if stream else None)
         if not u.grade_id:
             raise ValueError("Grade is required.")

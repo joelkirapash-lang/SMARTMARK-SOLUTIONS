@@ -56,6 +56,28 @@ def create_remark():
     return jsonify(r.to_dict()), 201
 
 
+@bp.put("/remarks/<rid>")
+@require(ADMIN)
+def update_remark(rid):
+    r = scoped(RemarkTemplate).filter_by(id=rid).first()
+    if r is None:
+        return jsonify(error="Remark not found."), 404
+    d = body()
+    if "text" in d:
+        text = (d["text"] or "").strip()
+        if not text:
+            return jsonify(error="Write the remark text."), 400
+        r.text = text[:300]
+    if "subject_id" in d:
+        sid = d["subject_id"] or None
+        if sid and scoped(Subject).filter_by(id=sid).first() is None:
+            return jsonify(error="Subject not found."), 400
+        r.subject_id = sid
+    log_action(g.school_id, g.current_user.id, "REMARK_UPDATED", r.text[:80])
+    db.session.commit()
+    return jsonify(r.to_dict())
+
+
 @bp.delete("/remarks/<rid>")
 @require(ADMIN)
 def delete_remark(rid):

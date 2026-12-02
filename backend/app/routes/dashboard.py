@@ -7,6 +7,7 @@ from app.extensions import db
 from app.models import (User, Exam, Mark, Subject, PerformanceBand, Grade, School, TeacherAssignment, Stream,
                         SCHOOL_ADMIN, TEACHER, EDUCATOR, STUDENT, STAFF_ROLES, AuditLog, utcnow)
 from app.routes.exams import exam_sort_key
+from app.utils.access import assignments_for, pending_rows, all_assignments
 from app.utils.audit import serialize_logs
 from app.utils.auth import require, scoped
 from app.utils.helpers import avg, band_for, class_maps
@@ -49,16 +50,22 @@ def pending_items(school_id, assignments, with_teacher=False):
     return items
 
 
+def _home_class(u):
+    if not u.home_grade_id:
+        return None
+    maps = class_maps(u.school_id)
+    return " ".join(x for x in [maps["grades"].get(u.home_grade_id), maps["streams"].get(u.home_stream_id)] if x)
+
+
 @bp.get("/notifications")
 @require(*STAFF_VIEW)
 def notifications():
     if g.role == SCHOOL_ADMIN:
-        ass = TeacherAssignment.query.filter_by(school_id=g.school_id).all()
+        ass = all_assignments(g.school_id)
         items = [i for i in pending_items(g.school_id, ass, with_teacher=True)
                  if i["overdue"] or (i["days_left"] is not None and i["days_left"] <= 3)]
     else:
-        ass = TeacherAssignment.query.filter_by(school_id=g.school_id, teacher_id=g.current_user.id).all()
-        items = pending_items(g.school_id, ass)
+        items = pending_items(g.school_id, pending_rows(g.current_user))
     return jsonify(items=items[:50], overdue=sum(1 for i in items if i["overdue"]), total=len(items))
 
 
@@ -67,12 +74,12 @@ def notifications():
 def summary():
     school = db.session.get(School, g.school_id)
     if g.role != SCHOOL_ADMIN:
-        ass = TeacherAssignment.query.filter_by(school_id=g.school_id, teacher_id=g.current_user.id).all()
-        pend = pending_items(g.school_id, ass)
+        ass = assignments_for(g.current_user)
+        pend = pending_items(g.school_id, pending_rows(g.current_user))
         classes = {(a.grade_id, a.stream_id) for a in ass}
         logs = (scoped(AuditLog).filter_by(actor_user_id=g.current_user.id)
                 .order_by(AuditLog.created_at.desc()).limit(8).all())
-        return jsonify({"assignments": len(ass), "classes": len(classes), "pending": pend[:20],
+        return jsonify({"assignments": len(ass), "classes": len(classes), "class_teacher_of": _home_class(g.current_user), "pending": pend[:20],
                         "pending_total": len(pend), "overdue": sum(1 for p in pend if p["overdue"]),
                         "activity": serialize_logs(logs)})
 
@@ -112,8 +119,7 @@ def summary():
                      for s, v in by_student.items() if s in prior_by]
             data["most_improved"] = sorted(diffs, key=lambda d: -d["change"])[:6]
             data["prior_exam"] = prior.name
-    ass = TeacherAssignment.query.filter_by(school_id=g.school_id).all()
-    pend = [i for i in pending_items(g.school_id, ass, with_teacher=True) if i["overdue"]]
+    pend = [i for i in pending_items(g.school_id, all_assignments(g.school_id), with_teacher=True) if i["overdue"]]
     data["overdue"] = pend[:8]
     data["overdue_total"] = len(pend)
     logs = scoped(AuditLog).filter(~AuditLog.action.like("IMPERSONATION%")).order_by(AuditLog.created_at.desc()).limit(10).all()

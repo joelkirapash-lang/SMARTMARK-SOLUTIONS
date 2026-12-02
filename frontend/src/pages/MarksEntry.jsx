@@ -17,6 +17,7 @@ export default function MarksEntry() {
   const [mine, setMine] = useState([]);
   const [streams, setStreams] = useState([]);
   const [remarks, setRemarks] = useState([]);
+  const [gradeSubs, setGradeSubs] = useState([]);
   const [sel, setSel] = useState({ exam: sp.get("exam") || "", grade: sp.get("grade") || "", stream: sp.get("stream") || "", subject: sp.get("subject") || "" });
 
   const [rows, setRows] = useState(null);
@@ -35,9 +36,11 @@ export default function MarksEntry() {
   }, [isAdmin]);
   useEffect(() => { sel.grade ? api.get(`/streams${qs({ grade_id: sel.grade })}`).then(setStreams) : setStreams([]); }, [sel.grade]);
   useEffect(() => { sel.subject ? api.get(`/remarks${qs({ subject_id: sel.subject })}`).then(setRemarks) : setRemarks([]); }, [sel.subject]);
+  useEffect(() => { sel.grade ? api.get(`/grades/${sel.grade}/subjects`).then(setGradeSubs) : setGradeSubs([]); }, [sel.grade]);
 
   const ctx = useMemo(() => ({ exam_id: sel.exam, grade_id: sel.grade, stream_id: sel.stream || null, subject_id: sel.subject }), [sel]);
   const ready = sel.exam && sel.grade && sel.subject;
+  const subjectOptions = gradeSubs.length ? subjects.filter((s) => gradeSubs.includes(s.id)) : subjects;
 
   useEffect(() => {
     setRows(null); setDirty(new Set()); setErrs({}); setLoadErr(""); setStatus({ kind: "idle" });
@@ -110,13 +113,13 @@ export default function MarksEntry() {
             <>
               <Select label="Grade" value={sel.grade} onChange={(e) => change({ grade: e.target.value, stream: "" })}><option value="">Choose a grade</option>{grades.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</Select>
               <Select label="Stream" value={sel.stream} onChange={(e) => change({ stream: e.target.value })} disabled={!streams.length}><option value="">All streams</option>{streams.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
-              <Select label="Subject" value={sel.subject} onChange={(e) => change({ subject: e.target.value })}><option value="">Choose a subject</option>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+              <Select label="Subject" value={sel.subject} onChange={(e) => change({ subject: e.target.value })}><option value="">Choose a subject</option>{subjectOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
             </>
           ) : (
             <>
               <div className="sm:col-span-2"><Select label="Your class and subject" value={assignFlex >= 0 ? (assignIdx >= 0 ? assignIdx : assignFlex) : ""} onChange={(e) => pickAssignment(e.target.value)}>
                 <option value="">{mine.length ? "Choose a class" : "No classes assigned to you yet"}</option>
-                {mine.map((a, i) => <option key={a.id} value={i}>{a.subject_name} · {a.grade_name} {a.stream_name || "(all streams)"}</option>)}</Select></div>
+                {mine.map((a, i) => <option key={`${a.grade_id}-${a.stream_id}-${a.subject_id}`} value={i}>{a.subject_name} · {a.grade_name} {a.stream_name || "(all streams)"}{a.source === "class_teacher" ? " · class teacher" : ""}</option>)}</Select></div>
               {assignFlex >= 0 && !mine[assignFlex].stream_id && (
                 <Select label="Stream" value={sel.stream} onChange={(e) => change({ stream: e.target.value })}><option value="">All streams</option>{streams.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
               )}
